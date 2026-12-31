@@ -24,7 +24,7 @@ For hardware checks on Linux with TigerVNC, X11 development files and a DRI3-cap
 
 ## Build the Windows bridge on Linux
 
-Use a 64-bit host with both MinGW-w64 POSIX toolchains. On Ubuntu 24.04 run
+Use a 64-bit host with both MinGW-w64 POSIX toolchains. On Ubuntu 26.04 run
 
 ```sh
 sudo apt install git ca-certificates curl g++ g++-mingw-w64-i686-posix g++-mingw-w64-x86-64-posix hwdata meson ninja-build glslang-tools python3-numpy
