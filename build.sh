@@ -16,10 +16,10 @@ if [ "$(git -C "$dxvk" rev-parse HEAD)" != "$rev" ]; then
 fi
 # Use the recorded gitlinks at each level, including dxbc-spirv's own headers.
 git -C "$dxvk" submodule update --init --recursive --depth 1 --jobs 4
-python3 -B "$src/materials.py" "$dxvk"
-python3 -B "$src/smaa/prepare.py" "$dxvk"
-python3 -B "$src/patch.py" "$dxvk"
-python3 -B "$src/wide.py" "$dxvk"
+python3 -B "$src/tools/materials.py" "$dxvk"
+python3 -B "$src/shaders/smaa/prepare.py" "$dxvk"
+python3 -B "$src/tools/patch.py" "$dxvk"
+python3 -B "$src/tools/wide.py" "$dxvk"
 export SOURCE_DATE_EPOCH=$(git -C "$dxvk" log -1 --format=%ct)
 cd "$dxvk"
 meson setup --cross-file build-win32.txt --buildtype release --wrap-mode=nodownload \
@@ -29,8 +29,8 @@ meson setup --cross-file build-win64.txt --buildtype release --wrap-mode=nodownl
     -Denable_dxgi=false -Denable_d3d8=false -Denable_d3d10=false -Denable_d3d11=false \
     -Dstrip=true "$work/build64"
 ninja -C "$work/build64" -j "${BHD_JOBS:-4}"
-sh "$src/stage.sh" "$dxvk" "$work/build" "$out"
-python3 -B "$src/check.py" "$out"
+sh "$src/tools/stage.sh" "$dxvk" "$work/build" "$out"
+python3 -B "$src/tools/check.py" "$out"
 check_export() {
     "$1-w64-mingw32-objdump" -p "$out/$2.dll" | grep -Eq "[[:space:]]$3$" || {
         echo "Missing $3 export in $2.dll" >&2

@@ -81,10 +81,15 @@ void main() {
     vec3 dx=dFdx(worldPos),dy=dFdy(worldPos);
     float footprint=max(length(dx),length(dy));
     bool lens=p.x>=camera.viewport.x;
+    int lensSide = size.x - camera.viewport.x;
+    if (lens && p.y >= lensSide) {
+        outputColor = vec4(0.);
+        return;
+    }
     vec3 c=base.rgb;
     // Bounded detail recovery before SMAA. Keep the two cameras separate.
     ivec2 lo=ivec2(lens?camera.viewport.x:0,0);
-    ivec2 hi=lens?size-1:camera.viewport-1;
+    ivec2 hi=lens?ivec2(size.x-1,lensSide-1):camera.viewport-1;
     vec3 n0=texelFetch(scene,max(p-ivec2(0,1),lo),0).rgb;
     vec3 s0=texelFetch(scene,min(p+ivec2(0,1),hi),0).rgb;
     vec3 w0=texelFetch(scene,max(p-ivec2(1,0),lo),0).rgb;

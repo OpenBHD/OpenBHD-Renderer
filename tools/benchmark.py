@@ -1,7 +1,7 @@
 """Summarize completed BHD_PROFILE=1 captures. Run from the project root.
 
-    python3 benchmark.py bhd-frames.csv
-    python3 benchmark.py Stock=run1 Vulkan=run2 --warmup 200 --limit 1200
+    python3 tools/benchmark.py bhd-frames.csv
+    python3 tools/benchmark.py Stock=run1 Vulkan=run2 --warmup 200 --limit 1200
 
 Skip menus and loading, then discard the first 200 gameplay frames per run.
 Times are milliseconds. P95 and P99 use nearest rank. GPU timings come from

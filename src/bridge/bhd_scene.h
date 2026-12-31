@@ -148,6 +148,7 @@ class BhdScene {
     } camera = {};
     static_assert(sizeof(Camera) == 112);
     unsigned draws = 0;
+    bool needsGeometrySample() const { return draws < 24 || trace; }
     bool done = false;
     bool bypass = false;
     explicit BhdScene(DxvkDevice *dev) : device(dev), timer(dev) {

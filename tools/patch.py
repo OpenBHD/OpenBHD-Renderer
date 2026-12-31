@@ -4,7 +4,7 @@ import shutil
 import sys
 from pathlib import Path
 
-source = Path(__file__).resolve().parent
+source = Path(__file__).resolve().parents[1]
 target = Path(sys.argv[1]) / 'src/d3d9'
 
 
@@ -50,7 +50,7 @@ insert("d3d9_device.cpp", "    if (RenderTargetIndex == 0) {\n      // Setting R
        "\n      if (texInfo && texInfo->Desc()->IsBackBuffer) BhdDraw(true);")
 
 def sync(name):
-    src = source / name
+    src = source / ("shaders" if name.endswith((".vert", ".frag")) else "src/bridge") / name
     dest = target / ('shaders' if src.suffix in ('.vert', '.frag') else '') / name
     if not dest.exists() or not filecmp.cmp(src, dest, shallow=False):
         shutil.copyfile(src, dest)

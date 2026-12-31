@@ -2,6 +2,14 @@
 
 Team Sabre 1.4.0.20 under Wine 11.23 on an RX 6900 XT with RADV 26.3.3. Tests used disposable game copies and private X displays.
 
+## Standalone checks
+
+Run `sh test.sh` to check the material atlas, frame timing parser, viewport fallback and HUD math. At 5120 × 1440 the optional centered HUD places the panel and radar edges at x = 1344 and x = 3776. The projection still uses all 5120 pixels.
+
+For an optional synthetic edge test, install ModernGL and NumPy in a Python environment with Mesa EGL. Run `python3 -B tests/smaa.py`. It fetches the same hash-checked SMAA sources as the build and runs the edge shader through desktop GLSL with translated binding declarations. It checks two colors of similar luminance, a separate scope and padding below the lens. Test the final Vulkan binaries in game as well.
+
+The bridge captures the camera on the 24th qualifying draw. During ordinary play it stops checking projection and target metadata for later untransformed geometry, including particle draws. It still submits all draws. Profiling keeps the complete draw count and disables that shortcut. To measure the shortcut, compare builds with an external frame timer in the same smoke-heavy scene with `BHD_PROFILE` unset.
+
 ## Historical tests before the repository split
 
 - Switched Vulkan off in the launcher and loaded Weapons Range South through DirectX 8. Repeated with Vulkan enabled. Checked 1024 × 768, 1920 × 1080, 2560 × 1080, 3440 × 1440 and 3840 × 2160 across development builds.
@@ -32,6 +40,6 @@ One game frame exceeded 16.67 ms. The game interval runs between scene clears. G
 4. Repeat with `BHD_BYPASS=1` for a DXVK control without the custom passes. Unset both variables after testing.
 
 ```sh
-python3 -B benchmark.py DXVK=control Vulkan=enabled --limit 1200
+python3 -B tools/benchmark.py DXVK=control Vulkan=enabled --limit 1200
 sh test.sh
 ```

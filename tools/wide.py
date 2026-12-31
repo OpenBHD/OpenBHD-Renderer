@@ -4,7 +4,7 @@ import shutil
 import sys
 
 target = Path(sys.argv[1]) / "src"
-source = Path(__file__).with_name("bhd_wide.h")
+source = Path(__file__).resolve().parents[1] / "src/bridge/bhd_wide.h"
 dest = target / "d3d9/bhd_wide.h"
 if not dest.exists() or source.read_bytes() != dest.read_bytes():
     shutil.copyfile(source, dest)
@@ -106,7 +106,7 @@ replace(device, "    // Scissor rectangles. Vulkan does not provide an easy way"
       // The M-key tactical inset is an independent square viewport.
       if (m_bhdWide.expanded() && m_bhd && m_bhd->done && vp.Width == vp.Height &&
           vp.X < .10f*m_bhdWide.gameW && vp.Y < .10f*m_bhdWide.gameH) {
-        state.viewport.x = cf + .025f * m_bhdWide.width;
+        state.viewport.x = cf + m_bhdWide.insetLeft();
         state.viewport.y = cf + .025f * m_bhdWide.height + vp.Height*s;
       }
       state.viewport.width *= s;

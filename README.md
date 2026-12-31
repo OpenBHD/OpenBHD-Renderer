@@ -42,8 +42,26 @@ dfbhd.exe
 
 Omit both dimensions to keep the game's resolution. Look for `x64 worker connected` in the DXVK log. If GPU sharing fails, the bridge attempts the same passes locally. Set `BHD_LOCAL=1` to test that path. Exit and launch the untouched original installation to return to DirectX 8.
 
+## Widescreen and anti-aliasing
+
+Set `BHD_WIDTH` and `BHD_HEIGHT` together. The bridge accepts widths from 1024 to 5120 and heights from 720 to 2160 with aspect ratios between 1:1 and 4:1. Choose a mode supported by your display. Ultrawide modes expand the horizontal field of view. The original game still decides which objects to draw.
+
+By default the status panel and radar sit near the display edges. To bring them and the tactical inset closer on a wide monitor, set `BHD_HUD=16:9` before launching. The scene keeps its full width. Omit the variable to restore the edge positions.
+
+SMAA uses color differences to find edges, including boundaries with similar brightness. Each camera samples its own image. The renderer skips shading unused space below the scope and skips weight searches on pixels without edges.
+
+## Source layout
+
+| Directory | Contents |
+| --- | --- |
+| [src/bridge](src/bridge) | Draw detection, widescreen transforms, shared images and Vulkan passes |
+| [src/worker](src/worker) | Windows entry point for the 64-bit worker |
+| [shaders](shaders) | Lighting, surface detail, tone mapping and SMAA |
+| [tools](tools) | DXVK integration, material generation, packaging and frame timing |
+| [tests](tests) | HUD, material, profiling and shader checks |
+
 ## Testing and license
 
 [Validation and profiling](QA.md) covers historical Wine results and reproduction steps. Native Windows and other GPUs still need verification. When reporting issues include your driver, resolution, game version and whether the worker connected. Do not attach game files.
 
-GPT 6.3 Astra and other AI models assisted with code and documentation. Original project code uses the [MIT license](LICENSE). Keep the bundled upstream notices with redistributed builds. [SMAA](smaa/LICENSE.txt) and DXVK retain their own licenses.
+GPT 6.3 Astra and other AI models assisted with code and documentation. Original project code uses the [MIT license](LICENSE). Keep the bundled upstream notices with redistributed builds. [SMAA](shaders/smaa/LICENSE.txt) and DXVK retain their own licenses.

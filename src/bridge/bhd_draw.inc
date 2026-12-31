@@ -4,6 +4,12 @@ void D3D9DeviceEx::BhdDraw(bool leavingScope) {
     if (!m_bhd || m_bhd->done || !m_state.renderTargets[0])
         return;
     auto &scene = *m_bhd;
+    // Once the view has been captured, further world draws (including
+    // particle batches) cannot trigger the post pass. Leave them untouched.
+    // Keep counting every qualifying draw when profiling.
+    if (!leavingScope && !scene.needsGeometrySample() &&
+        (!m_state.vertexDecl || !m_state.vertexDecl->TestFlag(D3D9VertexDeclFlag::HasPositionT)))
+        return;
     const auto &vp = m_state.viewport;
     if (vp.X || vp.Y || vp.Width < 500 || vp.MaxZ < 0.9f)
         return;

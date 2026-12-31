@@ -12,13 +12,24 @@ struct BhdWide {
     float horizontal = 1.f;
     enum Anchor : uint8_t { center, left, right } hud = center;
     bool clipCanvas = false;
+    bool centerHud = false;
+
+    // Keep the UI within a centered 16:9 rectangle on very wide monitors
+    // when requested. Both HUD geometry and inset viewports use this value.
+    float hudWidth() const {
+        float canvas = float(width) * gameH / height;
+        return centerHud ? std::min(canvas, gameH * (16.f / 9.f)) : canvas;
+    }
+    float insetLeft() const {
+        return width * .5f - .475f * hudWidth() * height / gameH;
+    }
 
     // BHD positions the status panel 12 logical pixels from the left and
     // the radar 18 from the right. Keep both 2.5% inside the physical frame.
     bool expanded() const { return width && horizontal < 1.f; }
     float hudX(Anchor side) const {
         if (side == center) return 0;
-        float canvas = float(width) * gameH / height;
+        float canvas = hudWidth();
         float halfExtra = .5f * (canvas - gameW);
         float margin = .025f * canvas;
         return side == left ? -halfExtra + margin - 12.f : halfExtra - margin + 18.f;
@@ -57,6 +68,8 @@ struct BhdWide {
         if (w < 1024 || h < 720 || h > 2160 || w < h || w > 4*h ||
             !p.BackBufferWidth || !p.BackBufferHeight)
             return;
+        const char *hudMode = std::getenv("BHD_HUD");
+        centerHud = hudMode && !std::strcmp(hudMode, "16:9");
         gameW = p.BackBufferWidth;
         gameH = p.BackBufferHeight;
         width = p.BackBufferWidth = w;

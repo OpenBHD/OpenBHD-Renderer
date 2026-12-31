@@ -21,6 +21,10 @@ void main() {
     // Keep bright texels from spilling across the split.
     ivec2 lo=ivec2(0),hi=size-1;
     if(p.x>=camera.viewport.x) {
+        if (p.y >= size.x-camera.viewport.x) {
+            outputColor=vec4(0.);
+            return;
+        }
         lo.x=camera.viewport.x;
         hi.y=min(hi.y,size.x-camera.viewport.x-1);
     } else {

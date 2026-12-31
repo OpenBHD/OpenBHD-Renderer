@@ -12,6 +12,12 @@ layout(push_constant) uniform Camera {
 vec2 resolution = vec2(textureSize(input0, 0));
 vec4 metrics = vec4(1.0 / resolution, resolution);
 
+// The combined target has unused rows below the square scope.
+bool outsideLens() {
+    return int(gl_FragCoord.x) >= camera.viewport.x &&
+           int(gl_FragCoord.y) >= int(resolution.x) - camera.viewport.x;
+}
+
 // Clamp taps and diagonal searches to the camera which owns this pixel.
 // LUT sizes are independent of the scene and use their full image domain.
 ivec4 bounds(ivec2 dim) {
