@@ -4,6 +4,7 @@
 #include <memory>
 
 struct SDL_Window;
+struct SDL_GPUDevice;
 
 namespace obhd {
 // Owns the Vulkan device and swapchain, never the SDL window. Create, draw
@@ -15,6 +16,7 @@ class Presenter {
 public:
     explicit Presenter(SDL_Window *window);
     ~Presenter();
+    SDL_GPUDevice *device() const; // Borrowed until the presenter is destroyed.
     Presenter(const Presenter &) = delete;
     Presenter &operator=(const Presenter &) = delete;
 

@@ -106,6 +106,7 @@ Presenter::Presenter(SDL_Window *window) : state(std::make_unique<State>()) {
 }
 
 Presenter::~Presenter() = default;
+SDL_GPUDevice *Presenter::device() const { return state->device; }
 
 void Presenter::draw(const uint32_t *pixels, int width, int height, bool enhanced) {
     if (!pixels || width <= 0 || height <= 0 || width > 16384 || height > 16384)

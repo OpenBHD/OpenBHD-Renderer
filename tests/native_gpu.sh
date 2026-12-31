@@ -17,6 +17,9 @@ flags=$(pkg-config --cflags --libs sdl3 x11)
 # shellcheck disable=SC2086
 "${CXX:-g++}" -std=c++17 -I"$out" -Isrc/native -Wall -Wextra -Werror \
     tests/native_gpu.cpp src/native/presenter.cpp $flags -o "$out/test"
+# shellcheck disable=SC2086
+"${CXX:-g++}" -std=c++17 -I"$out" -Isrc/native -Wall -Wextra -Werror \
+    tests/native_geometry.cpp src/native/geometry.cpp src/native/presenter.cpp $flags -o "$out/mesh"
 
 unset WAYLAND_DISPLAY
 export SDL_VIDEODRIVER=x11 SDL_AUDIODRIVER=dummy
@@ -36,3 +39,4 @@ test -s "$out/display"
 DISPLAY=":$(cat "$out/display")"
 export DISPLAY
 timeout -k 3 45 "$out/test"
+timeout -k 3 45 "$out/mesh"
