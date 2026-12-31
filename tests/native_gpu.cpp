@@ -26,7 +26,7 @@ int main() {
             int height = width * 9 / 16;
             assert(SDL_SetWindowSize(window, width, height));
             SDL_SyncWindow(window);
-            std::vector<uint32_t> pixels(width * height, 0x204080);
+            std::vector<uint32_t> pixels(size_t(width) * height, 0x204080);
             for (int y = 0; y < height / 2; ++y)
                 for (int x = 0; x < width / 2; ++x)
                     pixels[y * width + x] = 0xFF7010;

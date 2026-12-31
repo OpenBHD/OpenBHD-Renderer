@@ -25,8 +25,8 @@ int main() {
         for (int w : {640, 803, 320}) {
             int h = w * 9 / 16;
             Camera c{{float(w), float(h), float(h) / 2, float(h) / 2}, {1, 1, 1, 0}, {}, {}};
-            std::vector<uint32_t> p(w * h, 0x112233);
-            std::vector<float> d(w * h, 0.f);
+            std::vector<uint32_t> p(size_t(w) * h, 0x112233);
+            std::vector<float> d(size_t(w) * h, 0.f);
             auto i = h / 4 * w + w / 2;
             d[i] = .75f;
             geom.draw(p.data(), d.data(), w, h, c, tris, {}, 0);
