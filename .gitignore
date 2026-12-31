@@ -1,0 +1,16 @@
+/build/
+/dist/
+__pycache__/
+*.pyc
+*.csv
+*.log
+*.dll
+*.exe
+*.pff
+*.PFF
+*.bms
+*.3di
+*.dds
+*.sav
+*.zip
+.env*
