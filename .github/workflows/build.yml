@@ -29,6 +29,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends g++-mingw-w64-i686-posix g++-mingw-w64-x86-64-posix hwdata meson ninja-build glslang-tools python3-numpy
           echo /usr/bin >> "$GITHUB_PATH"
+      - name: Compile the native Vulkan presenter
+        run: |
+          curl -fsSL --retry 3 https://codeload.github.com/libsdl-org/SDL/tar.gz/refs/tags/release-3.2.20 -o "$RUNNER_TEMP/sdl.tar.gz"
+          echo "f0d9ea12f9e41a17995fec29cfb8dbfe28df75282493b489d3a2a91f30e74fa7  $RUNNER_TEMP/sdl.tar.gz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/sdl"
+          tar -xzf "$RUNNER_TEMP/sdl.tar.gz" --strip-components=1 -C "$RUNNER_TEMP/sdl"
+          sh tools/native_shaders.sh build/native
+          g++ -std=c++17 -Wall -Wextra -Werror -I"$RUNNER_TEMP/sdl/include" -Ibuild/native -Isrc/native -c src/native/presenter.cpp -o build/native/presenter.o
       - run: sh test.sh
       - run: sh build.sh dist
         env:

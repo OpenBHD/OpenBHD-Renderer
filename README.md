@@ -2,11 +2,27 @@
 
 [![Build and test](https://github.com/OpenBHD/OpenBHD-Renderer/actions/workflows/build.yml/badge.svg)](https://github.com/OpenBHD/OpenBHD-Renderer/actions/workflows/build.yml)
 
-A Vulkan renderer for the original Windows versions of *Delta Force: Black Hawk Down* and *Team Sabre*. The game stays 32-bit. A modified [DXVK 3.2.1](https://github.com/doitsujin/dxvk/tree/v3.2.1) bridge shares color and depth images with a separate 64-bit worker on the same GPU. The [OpenBHD engine](https://github.com/OpenBHD/OpenBHD) has its own rendering path.
+The Windows bridge adds Vulkan rendering to the original Windows versions of *Delta Force: Black Hawk Down* and *Team Sabre*. The game stays 32-bit. A modified [DXVK 3.2.1](https://github.com/doitsujin/dxvk/tree/v3.2.1) bridge shares color and depth images with a separate 64-bit worker on the same GPU. The [OpenBHD engine](https://github.com/OpenBHD/OpenBHD) can present its own frames through the Linux backend below.
 
 The renderer supports ultrawide displays, 4K, HUD alignment, SMAA, contact shadows, ambient occlusion and bloom. It estimates materials from the image and applies generated normal and roughness maps. Lighting uses a floating-point buffer with SDR output. Surface identification can be wrong and highlights clipped by the game stay clipped.
 
-## Build on Linux
+## Native Linux presentation
+
+The Linux 64-bit client can use SDL3 GPU to present the scene and HUD through Vulkan in the client process. Classic mode preserves pixel values at matching resolutions. Enhanced mode filters diagonal edges and sharpens low-contrast surfaces. The client still draws geometry on the CPU. The client flags HUD pixels in the alpha channel to bypass filtering. The Windows depth passes are still separate.
+
+Use SDL3 development files, a Vulkan driver, glslangValidator, Python 3 and a C++17 compiler. Generate the shaders from this checkout before compiling the client.
+
+```sh
+sh tools/native_shaders.sh build/native
+g++ -std=c++17 -Ibuild/native -Isrc/native $(pkg-config --cflags sdl3) \
+    -c src/native/presenter.cpp -o build/native/presenter.o
+```
+
+Link the object with the client and `pkg-config --libs sdl3`. Create an `obhd::Presenter` for the SDL window on the window thread. Pass tightly packed 32-bit RGB frames to `draw` and destroy the presenter before the window. Device creation and submission failures throw exceptions so the client can choose a fallback.
+
+For hardware checks on Linux with TigerVNC, X11 development files and a DRI3-capable driver, run `sh tests/native_gpu.sh`. It opens a private display, checks the presented pixels in both modes and resizes the window and source texture. The test uses immediate presentation on Mesa. It does not measure display latency.
+
+## Build the Windows bridge on Linux
 
 Use a 64-bit host with both MinGW-w64 POSIX toolchains. On Ubuntu 24.04 run
 
@@ -54,6 +70,7 @@ SMAA uses color differences to find edges, including boundaries with similar bri
 
 | Directory | Contents |
 | --- | --- |
+| [src/native](src/native) | SDL3 Vulkan presentation for the Linux client |
 | [src/bridge](src/bridge) | Draw detection, widescreen transforms, shared images and Vulkan passes |
 | [src/worker](src/worker) | Windows entry point for the 64-bit worker |
 | [shaders](shaders) | Lighting, surface detail, tone mapping and SMAA |
