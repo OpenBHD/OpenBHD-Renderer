@@ -1,10 +1,10 @@
-# Original game bridge
+# Retail DXVK bridge
 
-The Windows bridge adds Vulkan rendering to the original Windows versions of *Delta Force: Black Hawk Down* and *Team Sabre*. The game stays 32-bit. A modified [DXVK 3.2.1](https://github.com/doitsujin/dxvk/tree/v3.2.1) bridge shares color and depth images with a separate 64-bit worker on the same GPU.
+The Retail DXVK bridge adds Vulkan rendering to the original Windows versions of *Delta Force: Black Hawk Down* and *Team Sabre*. The game stays 32-bit. A modified [DXVK 3.2.1](https://github.com/doitsujin/dxvk/tree/v3.2.1) bridge shares color and depth images with a separate 64-bit worker on the same GPU.
 
-The Windows bridge supports ultrawide displays, 4K, HUD alignment, SMAA, contact shadows, ambient occlusion and bloom. It estimates materials from the image and applies generated normal and roughness maps. Lighting uses a floating-point buffer with SDR output. Surface identification can be wrong and highlights clipped by the game stay clipped.
+The Retail DXVK bridge supports ultrawide displays, 4K, HUD alignment, SMAA, contact shadows, ambient occlusion and bloom. It estimates materials from the image and applies generated normal and roughness maps. Lighting uses a floating-point buffer with SDR output. Surface identification can be wrong and highlights clipped by the game stay clipped.
 
-## Build the Windows bridge on Linux
+## Build the Retail DXVK bridge on Linux
 
 Use a 64-bit host with both MinGW-w64 POSIX toolchains. On Ubuntu 26.04 run
 
