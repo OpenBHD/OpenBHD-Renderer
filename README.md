@@ -6,6 +6,12 @@ The Windows bridge adds Vulkan rendering to the original Windows versions of *De
 
 The renderer supports ultrawide displays, 4K, HUD alignment, SMAA, contact shadows, ambient occlusion and bloom. It estimates materials from the image and applies generated normal and roughness maps. Lighting uses a floating-point buffer with SDR output. Surface identification can be wrong and highlights clipped by the game stay clipped.
 
+## Docker and nightly builds
+
+[Build with Docker](DOCKER.md) or download a [nightly build](https://github.com/OpenBHD/OpenBHD-Renderer/actions/workflows/nightly.yml). Sign in to GitHub, open the latest run with a successful **build** job and download the artifact. Extract it and verify the files with `sha256sum -c SHA256SUMS`.
+
+The nightly job checks `master` daily. Changes to the build container or nightly workflow trigger an immediate check. A commit that already built successfully is skipped. Failed builds retry on the next check. Artifacts expire after 14 days.
+
 ## Native Linux presentation
 
 The Linux 64-bit client can use SDL3 GPU to present the scene and HUD through Vulkan in the client process. Classic mode preserves pixel values at matching resolutions. Enhanced mode filters diagonal edges and sharpens low-contrast surfaces. The client still draws geometry on the CPU. The client flags HUD pixels in the alpha channel to bypass filtering. The Windows depth passes are still separate.
