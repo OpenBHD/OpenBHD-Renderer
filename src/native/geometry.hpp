@@ -5,6 +5,7 @@
 #include <vector>
 
 struct SDL_GPUDevice;
+struct SDL_GPUTexture;
 
 namespace obhd {
 struct MeshVertex {
@@ -33,6 +34,23 @@ public:
     ~Geometry();
     Geometry(const Geometry &) = delete;
     Geometry &operator=(const Geometry &) = delete;
+
+    // A frame can span many mesh buffers. Continue preserves depth. Foreground
+    // resets depth but keeps the world color under the first-person model.
+    enum class Step { Start, Landscape, Continue, Foreground };
+    void record(const uint32_t *pixels, const float *depth, int width, int height, const Camera &camera,
+                const std::vector<MeshVertex> &vertices, const std::vector<uint32_t> &texels,
+                uint64_t revision, Step step);
+    // Secondary cameras share material buffers but never their attachments.
+    void prepare(int width, int height);
+    void pushCamera();
+    SDL_GPUTexture *popCamera();
+    SDL_GPUTexture *alternate();
+    SDL_GPUTexture *snapshot();
+    void shade(float focal, float horizon);
+    SDL_GPUTexture *image() const;
+    SDL_GPUTexture *visibility() const;
+    void read(uint32_t *pixels, float *depth, int width, int height);
 
     // In-place BGRA and reciprocal depth, tightly packed, top row first.
     void draw(uint32_t *pixels, float *depth, int width, int height, const Camera &camera,

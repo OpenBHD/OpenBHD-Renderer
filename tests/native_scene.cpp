@@ -1,0 +1,78 @@
+#include "geometry.hpp"
+#include "resolve.hpp"
+#include "scene_passes.hpp"
+#include "sky_pass.hpp"
+#include "terrain_pass.hpp"
+#include <cassert>
+#include <cstdio>
+#include <memory>
+#include <vector>
+
+using namespace obhd;
+
+// Use generated planes and triangles so this test runs without game archives.
+static void verify(SDL_GPUDevice *device) {
+    Geometry mesh(device);
+    Optic optic(device);
+    Resolve resolve(device);
+    Sprites particles(device);
+    SkyPass sky(device);
+    Ground ground(device);
+    Water water(device);
+    Lights light(device);
+    Bank bank(device);
+    Submerged underwater(device);
+    Night night(device);
+    for (int w : {640, 362, 800}) {
+        const int h = 360;
+        const int i = (h / 4) * w + w / 2;
+        std::vector<uint32_t> pixels(w * h, 0x112233);
+        std::vector<float> depth(w * h, 0);
+        Camera camera{{float(w), float(h), 180, 180}, {1, 1, 1, 0}, {}, {}};
+        auto draw = [&](float z, uint32_t rgb, Geometry::Step step) {
+            std::vector<MeshVertex> vertices;
+            for (auto v : {std::pair<float, float>{-1, -1}, {1, -1}, {0, 0}})
+                vertices.push_back({{v.first * z, v.second * z, z}, {}, {}, rgb, 0});
+            mesh.record(pixels.data(), depth.data(), w, h, camera, vertices, {}, 0, step);
+        };
+        draw(2, 0xff0000, Geometry::Step::Start);
+        draw(4, 0x00ff00, Geometry::Step::Continue);
+        mesh.shade(180, 180);
+        auto view = mesh.snapshot();
+        // The camera pair must survive nested offscreen work and resizing.
+        mesh.pushCamera();
+        mesh.record(pixels.data(), depth.data(), 80, 64, {}, {}, {}, 0, Geometry::Step::Start);
+        mesh.pushCamera();
+        mesh.record(pixels.data(), depth.data(), 40, 32, {}, {}, {}, 0, Geometry::Step::Start);
+        assert(mesh.popCamera());
+        assert(mesh.popCamera());
+        draw(4, 0x00ff00, Geometry::Step::Foreground);
+        optic.draw(mesh.image(), view, w / 2, h / 4, 18, 2);
+        auto downsampled = resolve.draw(mesh.image(), w / 2, h / 2, 2);
+        assert(downsampled);
+        // There is one explicit test download after all dependent passes.
+        mesh.read(pixels.data(), depth.data(), w, h);
+        assert((pixels[i] & 0xffffff) == 0xf42213);
+        assert((pixels[i + 6] & 0xffffff) == 0xff0000);
+        assert((pixels[i + 24] & 0xffffff) == 0x00ff00);
+        assert(depth[i] == .25f && depth.back() == 0);
+        assert((pixels.back() & 0xffffff) == 0x112233);
+        std::printf("Vulkan scene %dx%d passed\n", w, h);
+    }
+}
+
+int main() try {
+    if (!SDL_Init(SDL_INIT_VIDEO))
+        throw std::runtime_error(SDL_GetError());
+    {
+        std::unique_ptr<SDL_GPUDevice, decltype(&SDL_DestroyGPUDevice)> device(
+            SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, "vulkan"), SDL_DestroyGPUDevice);
+        if (!device)
+            throw std::runtime_error(SDL_GetError());
+        verify(device.get());
+    }
+    SDL_Quit();
+} catch (const std::exception &error) {
+    std::fprintf(stderr, "%s\n", error.what());
+    return 1;
+}

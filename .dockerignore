@@ -5,7 +5,8 @@
 !shaders/bhd_resolve.frag
 !shaders/bhd_tone.frag
 !shaders/bhd_triangle.vert
-!shaders/native_present.frag
+!shaders/native_*.frag
+!shaders/native_*.vert
 !shaders/smaa/LICENSE.txt
 !shaders/smaa/blend.glsl
 !shaders/smaa/common.glsl
@@ -18,10 +19,13 @@
 !src/bridge/bhd_scope.h
 !src/bridge/bhd_timer.h
 !src/bridge/bhd_wide.h
-!src/native/presenter.cpp
-!src/native/presenter.hpp
+!src/native/*.hpp
+!src/native/*.cpp
 !src/worker/worker.cpp
 !test.sh
+!tests/native_scene.cpp
+!tests/native_scene.sh
+!tests/native_geometry.cpp
 !tests/native_gpu.cpp
 !tests/native_gpu.sh
 !tests/smaa.py
@@ -32,6 +36,7 @@
 !tools/check.py
 !tools/materials.py
 !tools/native_shaders.sh
+!tools/native_shaders.py
 !tools/patch.py
 !tools/stage.sh
 !tools/wide.py

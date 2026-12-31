@@ -24,7 +24,7 @@ SDL_GPUShader *shader(SDL_GPUDevice *device, SDL_GPUShaderStage stage,
     info.stage = stage;
     info.entrypoint = "main";
     if (stage == SDL_GPU_SHADERSTAGE_FRAGMENT) {
-        info.num_samplers = 1;
+        info.num_samplers = 2;
         info.num_uniform_buffers = 1;
     }
     return checked(SDL_CreateGPUShader(device, &info), "Create presentation shader");
@@ -108,7 +108,7 @@ Presenter::Presenter(SDL_Window *window) : state(std::make_unique<State>()) {
 Presenter::~Presenter() = default;
 SDL_GPUDevice *Presenter::device() const { return state->device; }
 
-void Presenter::draw(const uint32_t *pixels, int width, int height, bool enhanced) {
+void Presenter::draw(const uint32_t *pixels, int width, int height, bool enhanced, SDL_GPUTexture *scene) {
     if (!pixels || width <= 0 || height <= 0 || width > 16384 || height > 16384)
         throw std::invalid_argument("Invalid presentation frame");
     auto &s = *state;
@@ -132,7 +132,7 @@ void Presenter::draw(const uint32_t *pixels, int width, int height, bool enhance
         SDL_UploadToGPUTexture(copy, &source, &target, true);
         SDL_EndGPUCopyPass(copy);
 
-        const float params[4] = {float(w), float(h), enhanced ? 1.f : 0.f, 0};
+        const float params[4] = {float(w), float(h), enhanced ? 1.f : 0.f, scene ? 1.f : 0.f};
         SDL_PushGPUFragmentUniformData(cmd, 0, params, sizeof(params));
         SDL_GPUColorTargetInfo out{};
         out.texture = swap;
@@ -140,8 +140,8 @@ void Presenter::draw(const uint32_t *pixels, int width, int height, bool enhance
         out.store_op = SDL_GPU_STOREOP_STORE;
         auto pass = SDL_BeginGPURenderPass(cmd, &out, 1, nullptr);
         SDL_BindGPUGraphicsPipeline(pass, s.pipeline);
-        SDL_GPUTextureSamplerBinding texture{s.frame, s.sampler};
-        SDL_BindGPUFragmentSamplers(pass, 0, &texture, 1);
+        SDL_GPUTextureSamplerBinding texture[]{{scene ? scene : s.frame, s.sampler}, {s.frame, s.sampler}};
+        SDL_BindGPUFragmentSamplers(pass, 0, texture, 2);
         SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
         SDL_EndGPURenderPass(pass);
     }

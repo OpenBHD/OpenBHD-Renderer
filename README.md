@@ -2,7 +2,7 @@
 
 [![Build and test](https://github.com/OpenBHD/OpenBHD-Renderer/actions/workflows/build.yml/badge.svg)](https://github.com/OpenBHD/OpenBHD-Renderer/actions/workflows/build.yml)
 
-The Windows bridge adds Vulkan rendering to the original Windows versions of *Delta Force: Black Hawk Down* and *Team Sabre*. The game stays 32-bit. A modified [DXVK 3.2.1](https://github.com/doitsujin/dxvk/tree/v3.2.1) bridge shares color and depth images with a separate 64-bit worker on the same GPU. The [OpenBHD engine](https://github.com/OpenBHD/OpenBHD) uses its own in-process Vulkan backend on Linux. It does not load DXVK or start a worker.
+The Windows bridge adds Vulkan rendering to the original Windows versions of *Delta Force: Black Hawk Down* and *Team Sabre*. The game stays 32-bit. A modified [DXVK 3.2.1](https://github.com/doitsujin/dxvk/tree/v3.2.1) bridge shares color and depth images with a separate 64-bit worker on the same GPU. The [OpenBHD engine](https://github.com/OpenBHD/OpenBHD) uses its own in-process Vulkan backend on Windows and Linux. It does not load DXVK or start a worker.
 
 The Windows bridge supports ultrawide displays, 4K, HUD alignment, SMAA, contact shadows, ambient occlusion and bloom. It estimates materials from the image and applies generated normal and roughness maps. Lighting uses a floating-point buffer with SDR output. Surface identification can be wrong and highlights clipped by the game stay clipped.
 
@@ -12,11 +12,11 @@ The Windows bridge supports ultrawide displays, 4K, HUD alignment, SMAA, contact
 
 The nightly job checks `master` daily. Changes to the build container or nightly workflow trigger an immediate check. A commit that already built successfully is skipped. Failed builds retry on the next check. Artifacts expire after 14 days.
 
-## Native Linux renderer
+## Native x64 renderer
 
-The Linux client sends camera-space triangles to an SDL3 GPU device running Vulkan. The mesh shaders project vertices, test depth against terrain, cut out transparent texels and shade surfaces with the supplied material maps. The client reads color and depth back for software passes, including water and effects. This synchronization can cost more than software rasterization on some maps.
+Windows and Linux share an SDL3 GPU device interface and the same Vulkan shaders. The native client sends camera-space triangles and visible terrain samples to the GPU. It still prepares geometry, terrain coverage, shadow samples, wave fields and HUD artwork on the CPU.
 
-The presenter displays Classic frames at matching resolution. Enhanced mode filters diagonal edges and sharpens low-contrast surfaces. The client marks HUD pixels in the alpha channel to bypass filtering.
+The GPU shades the sky, terrain and meshes. Color and depth stay on the device through contact shadows, lights, reflections, spray, particles, camera roll, weapon sights and night vision. Magnified optics have a separate camera. The presenter composites a premultiplied HUD over the scene and keeps text out of the Enhanced filter. CPU captures use an explicit readback.
 
 Use SDL3 development files, a Vulkan driver, glslangValidator, Python 3 and a C++17 compiler. Generate the shaders from this checkout before compiling the client.
 
@@ -26,9 +26,11 @@ g++ -std=c++17 -Ibuild/native -Isrc/native $(pkg-config --cflags sdl3) \
     -c src/native/presenter.cpp src/native/geometry.cpp
 ```
 
-Link both objects with the client and `pkg-config --libs sdl3`. Create an `obhd::Presenter` for the SDL window on the window thread. Pass tightly packed 32-bit RGB frames to `draw` and destroy the presenter before the window. Device creation and submission failures throw exceptions so the client can choose a fallback.
+Link both objects with the client and `pkg-config --libs sdl3`. Create an `obhd::Presenter` for the SDL window on the window thread. Pass the scene texture and a tightly packed BGRA overlay to `draw` and destroy the presenter before the window. Device creation and submission failures throw exceptions so the client can choose a fallback.
 
-For hardware checks on Linux with TigerVNC, X11 development files and a DRI3-capable driver, run `sh tests/native_gpu.sh`. It opens a private display, checks the presented pixels in both modes and resizes the window and source texture. A second test checks occlusion, alpha cutouts, texture cache updates and target resizing. The test uses immediate presentation on Mesa. It does not measure display latency.
+Run `sh tests/native_scene.sh` to exercise nested cameras, depth, optics and supersampling with an offscreen Vulkan device. This test uses synthetic geometry and needs no game files.
+
+For swapchain checks on Linux with TigerVNC, X11 development files and a DRI3-capable driver, run `sh tests/native_gpu.sh`. It opens a private display, checks the presented pixels in both modes and resizes the window and source texture. A second test checks occlusion, alpha cutouts, texture cache updates and target resizing. The test uses immediate presentation on Mesa. It does not measure display latency.
 
 ## Build the Windows bridge on Linux
 
@@ -78,7 +80,7 @@ SMAA uses color differences to find edges, including boundaries with similar bri
 
 | Directory | Contents |
 | --- | --- |
-| [src/native](src/native) | SDL3 Vulkan geometry and presentation for the Linux client |
+| [src/native](src/native) | Vulkan scene passes and presentation for Windows and Linux |
 | [src/bridge](src/bridge) | Draw detection, widescreen transforms, shared images and Vulkan passes |
 | [src/worker](src/worker) | Windows entry point for the 64-bit worker |
 | [shaders](shaders) | Lighting, surface detail, tone mapping and SMAA |

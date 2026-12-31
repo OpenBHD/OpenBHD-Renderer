@@ -157,9 +157,26 @@ void main() {
     float z = gl_FragCoord.w;
     if (z <= texelFetch(terrainDepth, ivec2(gl_FragCoord.xy), 0).r) discard;
     if (haze.w > 0.0 && lens.w - gl_FragCoord.y < haze.w * lens.z * z) discard;
-    uint h = surface & 0x7fffffffu;
+    bool foliage = (surface & 0x40000000u) != 0u;
+    uint h = surface & 0x3fffffffu;
     vec3 color = vec3(unpackColor(tint).rgb);
-    if (h != 0u) {
+    if (foliage) {
+        float distance = 1.0 / z;
+        if (distance < .15) discard;
+        float height = eyeNormal.x;
+        if ((surface & 0x80000000u) != 0u) {
+            if (distance <= 1.25) discard;
+            height *= smoothstep(1.25, 3.0, distance);
+        }
+        float v = (height - texCoord.y) / (height + .115);
+        if (v < 0.0 || v >= 1.0) discard;
+        uint x = uint(fract(texCoord.x)*256.0) & 255u;
+        uint y = uint(clamp(mix(eyeNormal.y, eyeNormal.z, v)*512.0, 0.0, 511.0));
+        uint pixel = word(h + y*256u + x);
+        if (pixel == 0x1000000u) discard;
+        float coverage = .5*mix(float(tint >> 28u), float((tint >> 24u)&15u), v);
+        color = floor(mix(color, vec3(unpackColor(pixel).rgb), coverage) + .5);
+    } else if (h != 0u) {
         vec2 uv = fract(texCoord);
         uint kind = word(h+1);
         bool masked = (surface & 0x80000000u) != 0u;
@@ -182,7 +199,8 @@ void main() {
         }
     }
     float fog = clamp(gain.w / z, 0.0, 1.0);
-    vec3 lit = mix(color * gain.xyz, haze.xyz, fog);
+    float faceGain = foliage || (tint >> 24u) == 0u ? 1.0 : float(tint >> 24u) / 160.0;
+    vec3 lit = mix(color * gain.xyz * faceGain, haze.xyz, fog);
     outColor = vec4(clamp(floor(lit + 0.5), 0.0, 255.0) / 255.0, 0.0);
     reciprocalDepth = z;
 }

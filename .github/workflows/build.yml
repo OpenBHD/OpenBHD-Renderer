@@ -27,7 +27,7 @@ jobs:
       - name: Install cross compilers and shader tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends g++-mingw-w64-i686-posix g++-mingw-w64-x86-64-posix hwdata meson ninja-build glslang-tools python3-numpy
+          sudo apt-get install -y --no-install-recommends g++-mingw-w64-i686-posix g++-mingw-w64-x86-64-posix hwdata meson ninja-build glslang-tools python3-numpy libsdl3-dev mesa-vulkan-drivers
           echo /usr/bin >> "$GITHUB_PATH"
       - name: Compile the native Vulkan renderer
         run: |
@@ -38,6 +38,8 @@ jobs:
           sh tools/native_shaders.sh build/native
           g++ -std=c++17 -Wall -Wextra -Werror -I"$RUNNER_TEMP/sdl/include" -Ibuild/native -Isrc/native -c src/native/presenter.cpp -o build/native/presenter.o
           g++ -std=c++17 -Wall -Wextra -Werror -I"$RUNNER_TEMP/sdl/include" -Ibuild/native -Isrc/native -c src/native/geometry.cpp -o build/native/geometry.o
+      - name: Exercise Vulkan scene passes offscreen
+        run: sh tests/native_scene.sh
       - run: sh test.sh
       - run: sh build.sh dist
         env:

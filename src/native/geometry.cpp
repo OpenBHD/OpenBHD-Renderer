@@ -1,4 +1,5 @@
 #include "geometry.hpp"
+#include "occlusion.hpp"
 #include "obhd_spirv.hpp"
 
 #include <SDL3/SDL.h>
@@ -56,8 +57,8 @@ struct Transfer {
         capacity = size;
     }
 
-    Uint8 *map() const {
-        return static_cast<Uint8 *>(require(SDL_MapGPUTransferBuffer(device, buffer, false),
+    Uint8 *map(bool cycle = false) const {
+        return static_cast<Uint8 *>(require(SDL_MapGPUTransferBuffer(device, buffer, cycle),
                                              "Map mesh staging"));
     }
 };
@@ -100,18 +101,41 @@ struct Targets {
     SDL_GPUDevice *device;
     SDL_GPUTexture *color = nullptr, *visibility = nullptr, *terrain = nullptr, *depth = nullptr;
     Uint32 width = 0, height = 0;
+    SDL_GPUTexture *scratch = nullptr, *copy = nullptr;
+    SDL_GPUTexture *extra(SDL_GPUTexture *&slot) {
+        if (slot) return slot;
+        SDL_GPUTextureCreateInfo info{};
+        info.type = SDL_GPU_TEXTURETYPE_2D;
+        info.width = width;
+        info.height = height;
+        info.layer_count_or_depth = info.num_levels = 1;
+        info.format = colorFormat;
+        info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        slot = require(SDL_CreateGPUTexture(device, &info), "Allocate post-process image");
+        return slot;
+    }
+    void exchange(Targets &other) {
+        std::swap(color, other.color);
+        std::swap(visibility, other.visibility);
+        std::swap(terrain, other.terrain);
+        std::swap(depth, other.depth);
+        std::swap(scratch, other.scratch);
+        std::swap(copy, other.copy);
+        std::swap(width, other.width);
+        std::swap(height, other.height);
+    }
 
     ~Targets() {
-        for (auto image : {color, visibility, terrain, depth})
+        for (auto image : {color, visibility, terrain, depth, scratch, copy})
             if (image) SDL_ReleaseGPUTexture(device, image);
     }
 
     void resize(Uint32 w, Uint32 h) {
-        if (w <= width && h <= height) return;
+        if (w == width && h == height) return;
         SDL_GPUTextureCreateInfo info{};
         info.type = SDL_GPU_TEXTURETYPE_2D;
-        info.width = std::max(w, width);
-        info.height = std::max(h, height);
+        info.width = w;
+        info.height = h;
         info.layer_count_or_depth = info.num_levels = 1;
         auto make = [&](SDL_GPUTexture *&image, SDL_GPUTextureFormat format,
                         SDL_GPUTextureUsageFlags usage) {
@@ -121,9 +145,12 @@ struct Targets {
             if (image) SDL_ReleaseGPUTexture(device, image);
             image = next;
         };
+        if (scratch) SDL_ReleaseGPUTexture(device, scratch);
+        if (copy) SDL_ReleaseGPUTexture(device, copy);
+        scratch = copy = nullptr;
         width = height = 0;
-        make(color, colorFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
-        make(visibility, visibilityFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET);
+        make(color, colorFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
+        make(visibility, visibilityFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
         make(terrain, visibilityFormat, SDL_GPU_TEXTUREUSAGE_SAMPLER);
         make(depth, depthFormat, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET);
         width = info.width;
@@ -136,7 +163,24 @@ struct Geometry::State {
     SDL_GPUDevice *device;
     Targets targets;
     Transfer upload, download;
+    std::unique_ptr<Occlusion> ao;
+    SDL_GPUTexture *current = nullptr;
     Buffer mesh, materials[4];
+    struct Layer {
+        Targets targets;
+        std::unique_ptr<Occlusion> ao;
+        SDL_GPUTexture *current = nullptr;
+        explicit Layer(SDL_GPUDevice *device) : targets{device} {}
+    };
+    std::unique_ptr<Layer> layers[4];
+    unsigned level = 0;
+    void exchange(unsigned i) {
+        if (!layers[i]) layers[i] = std::make_unique<Layer>(device);
+        auto &other = *layers[i];
+        targets.exchange(other.targets);
+        ao.swap(other.ao);
+        std::swap(current, other.current);
+    }
     SDL_GPUShader *vert = nullptr, *frag = nullptr;
     SDL_GPUGraphicsPipeline *pipeline = nullptr;
     SDL_GPUSampler *nearest = nullptr;
@@ -154,9 +198,9 @@ struct Geometry::State {
     }
 
     void render(SDL_GPUCommandBuffer *cmd, Uint32 w, Uint32 h, const Camera &camera,
-                Uint32 vertices) {
+                Uint32 vertices, Step step) {
         SDL_GPUColorTargetInfo outputs[2]{};
-        outputs[0].texture = targets.color;
+        outputs[0].texture = current;
         outputs[1].texture = targets.visibility;
         for (auto &target : outputs) {
             target.load_op = SDL_GPU_LOADOP_LOAD;
@@ -164,8 +208,8 @@ struct Geometry::State {
         }
         SDL_GPUDepthStencilTargetInfo depth{};
         depth.texture = targets.depth;
-        depth.load_op = SDL_GPU_LOADOP_CLEAR;
-        depth.store_op = SDL_GPU_STOREOP_DONT_CARE;
+        depth.load_op = step == Step::Continue ? SDL_GPU_LOADOP_LOAD : SDL_GPU_LOADOP_CLEAR;
+        depth.store_op = SDL_GPU_STOREOP_STORE;
         depth.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
         depth.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
         SDL_PushGPUVertexUniformData(cmd, 0, &camera, sizeof(camera));
@@ -226,13 +270,13 @@ Geometry::Geometry(SDL_GPUDevice *device)
 
 Geometry::~Geometry() = default;
 
-void Geometry::draw(uint32_t *pixels, float *depth, int width, int height, const Camera &camera,
+void Geometry::record(const uint32_t *pixels, const float *depth, int width, int height, const Camera &camera,
                     const std::vector<MeshVertex> &vertices, const std::vector<uint32_t> &texels,
-                    uint64_t revision) {
+                    uint64_t revision, Step step) {
     if (!pixels || !depth || width <= 0 || height <= 0 || width > 16384 || height > 16384 ||
         vertices.size() % 3 != 0 || texels.size() > maxWords)
         throw std::invalid_argument("Invalid mesh pass");
-    if (vertices.empty()) return;
+    if (vertices.empty() && step == Step::Continue) return;
 
     auto &s = *state;
     const auto w = Uint32(width), h = Uint32(height);
@@ -241,10 +285,16 @@ void Geometry::draw(uint32_t *pixels, float *depth, int width, int height, const
     const size_t texelBytes = std::max<size_t>(16, texels.size() * sizeof(uint32_t));
     const bool changed = s.savedRevision != revision || s.savedCount != texels.size();
 
+    bool start = step == Step::Start;
+    bool clear = step != Step::Continue;
+    if (!start && (!s.current || s.targets.width != w || s.targets.height != h))
+        throw std::invalid_argument("Mismatched mesh pass");
     s.targets.resize(w, h);
-    s.mesh.reserve(reserveBytes(vertexBytes), SDL_GPU_BUFFERUSAGE_VERTEX);
-    s.upload.reserve(reserveBytes(plane * 2 + vertexBytes), SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD);
-    s.download.reserve(plane * 2, SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD);
+    if (start) s.current = s.targets.color;
+    const Uint32 vertexOffset = (start + clear) * plane;
+    if (vertexBytes) s.mesh.reserve(reserveBytes(vertexBytes), SDL_GPU_BUFFERUSAGE_VERTEX);
+    s.upload.reserve(reserveBytes(vertexOffset + vertexBytes), SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD);
+
     Transfer textureUpload{s.device};
     if (changed) {
         s.savedCount = SIZE_MAX;
@@ -259,37 +309,127 @@ void Geometry::draw(uint32_t *pixels, float *depth, int width, int height, const
         SDL_UnmapGPUTransferBuffer(s.device, textureUpload.buffer);
     }
 
-    auto dst = s.upload.map();
-    std::memcpy(dst, pixels, plane);
-    std::memcpy(dst + plane, depth, plane);
-    std::memcpy(dst + 2 * plane, vertices.data(), vertexBytes);
+    auto dst = s.upload.map(true);
+    if (start) std::memcpy(dst, pixels, plane);
+    if (clear) std::memcpy(dst + (start ? plane : 0), depth, plane);
+    if (vertexBytes) std::memcpy(dst + vertexOffset, vertices.data(), vertexBytes);
     SDL_UnmapGPUTransferBuffer(s.device, s.upload.buffer);
 
     SDL_GPUTextureRegion color{s.targets.color, 0, 0, 0, 0, 0, w, h, 1};
     SDL_GPUTextureRegion visibility{s.targets.visibility, 0, 0, 0, 0, 0, w, h, 1};
     SDL_GPUTextureRegion terrain{s.targets.terrain, 0, 0, 0, 0, 0, w, h, 1};
     SDL_GPUTextureTransferInfo rgb{s.upload.buffer, 0, w, h};
-    SDL_GPUTextureTransferInfo z{s.upload.buffer, plane, w, h};
+    SDL_GPUTextureTransferInfo z{s.upload.buffer, start ? plane : 0, w, h};
     auto cmd = require(SDL_AcquireGPUCommandBuffer(s.device), "Acquire mesh commands");
     try {
         auto copy = require(SDL_BeginGPUCopyPass(cmd), "Begin mesh upload");
-        s.mesh.write(copy, s.upload, 2 * plane, Uint32(vertexBytes));
+        if (vertexBytes) s.mesh.write(copy, s.upload, vertexOffset, Uint32(vertexBytes));
         if (changed) {
             for (size_t off = 0; off < texelBytes; off += pageBytes) {
                 const size_t bytes = std::min<size_t>(texelBytes - off, pageBytes);
                 s.materials[off / pageBytes].write(copy, textureUpload, Uint32(off), Uint32(bytes));
             }
         }
-        SDL_UploadToGPUTexture(copy, &rgb, &color, false);
+        if (start) SDL_UploadToGPUTexture(copy, &rgb, &color, false);
         // Read terrain independently so rejected fragments preserve both background planes.
-        SDL_UploadToGPUTexture(copy, &z, &terrain, false);
-        SDL_UploadToGPUTexture(copy, &z, &visibility, false);
+        if (clear) SDL_UploadToGPUTexture(copy, &z, &terrain, false);
+        if (clear) SDL_UploadToGPUTexture(copy, &z, &visibility, false);
         SDL_EndGPUCopyPass(copy);
 
-        s.render(cmd, w, h, camera, Uint32(vertices.size()));
+        if (vertexBytes) s.render(cmd, w, h, camera, Uint32(vertices.size()), step);
+    } catch (...) {
+        SDL_CancelGPUCommandBuffer(cmd);
+        throw;
+    }
+    require(SDL_SubmitGPUCommandBuffer(cmd), "Submit mesh pass");
+    s.savedRevision = revision;
+    s.savedCount = texels.size();
+}
 
-        rgb.transfer_buffer = z.transfer_buffer = s.download.buffer;
-        copy = require(SDL_BeginGPUCopyPass(cmd), "Begin mesh readback");
+SDL_GPUTexture *Geometry::image() const { return state->current; }
+
+SDL_GPUTexture *Geometry::visibility() const { return state->targets.visibility; }
+
+void Geometry::prepare(int width, int height) {
+    if (width <= 0 || height <= 0 || width > 16384 || height > 16384)
+        throw std::invalid_argument("Invalid camera size");
+    state->targets.resize(width, height);
+    state->current = state->targets.color;
+}
+
+void Geometry::pushCamera() {
+    auto &s = *state;
+    if (s.level >= 4) throw std::logic_error("Invalid secondary camera");
+    s.exchange(s.level);
+    ++s.level;
+    s.current = nullptr;
+}
+
+SDL_GPUTexture *Geometry::popCamera() {
+    auto &s = *state;
+    if (!s.level || !s.current) throw std::logic_error("Missing camera image");
+    auto result = s.current;
+    s.exchange(--s.level);
+    return result;
+}
+
+SDL_GPUTexture *Geometry::alternate() {
+    auto &s = *state;
+    if (!s.current) throw std::logic_error("Missing frame for composition");
+    auto scratch = s.targets.extra(s.targets.scratch);
+    s.current = s.current == scratch ? s.targets.color : scratch;
+    return s.current;
+}
+
+SDL_GPUTexture *Geometry::snapshot() {
+    auto &s = *state;
+    if (!s.current) throw std::logic_error("Missing scene for optic");
+    auto texture = s.targets.extra(s.targets.copy);
+    SDL_GPUTextureLocation from{}, to{};
+    from.texture = s.current;
+    to.texture = texture;
+    auto cmd = require(SDL_AcquireGPUCommandBuffer(s.device), "Acquire snapshot commands");
+    auto pass = SDL_BeginGPUCopyPass(cmd);
+    if (!pass) {
+        SDL_CancelGPUCommandBuffer(cmd);
+        throw std::runtime_error(SDL_GetError());
+    }
+    SDL_CopyGPUTextureToTexture(pass, &from, &to, s.targets.width, s.targets.height, 1, true);
+    SDL_EndGPUCopyPass(pass);
+    require(SDL_SubmitGPUCommandBuffer(cmd), "Copy scene for optic");
+    return texture;
+}
+
+void Geometry::shade(float focal, float horizon) {
+    auto &s = *state;
+    if (!s.current || s.current != s.targets.color)
+        throw std::logic_error("Occlusion needs an unshaded scene");
+    if (!s.ao) s.ao = std::make_unique<Occlusion>(s.device);
+    auto cmd = require(SDL_AcquireGPUCommandBuffer(s.device), "Acquire occlusion commands");
+    try {
+        s.current = s.ao->draw(cmd, s.current, s.targets.visibility, s.targets.width, s.targets.height,
+                               focal, horizon);
+    } catch (...) {
+        SDL_CancelGPUCommandBuffer(cmd);
+        throw;
+    }
+    require(SDL_SubmitGPUCommandBuffer(cmd), "Submit occlusion");
+}
+
+void Geometry::read(uint32_t *pixels, float *depth, int width, int height) {
+    auto &s = *state;
+    const Uint32 w = s.targets.width, h = s.targets.height;
+    if (!s.current || !pixels || !depth || int(w) != width || int(h) != height)
+        throw std::invalid_argument("Mismatched readback");
+    const Uint32 plane = w * h * 4;
+    s.download.reserve(plane * 2, SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD);
+    SDL_GPUTextureRegion color{s.current, 0, 0, 0, 0, 0, w, h, 1};
+    SDL_GPUTextureRegion visibility{s.targets.visibility, 0, 0, 0, 0, 0, w, h, 1};
+    SDL_GPUTextureTransferInfo rgb{s.download.buffer, 0, w, h};
+    SDL_GPUTextureTransferInfo z{s.download.buffer, plane, w, h};
+    auto cmd = require(SDL_AcquireGPUCommandBuffer(s.device), "Acquire readback commands");
+    try {
+        auto copy = require(SDL_BeginGPUCopyPass(cmd), "Begin mesh readback");
         SDL_DownloadFromGPUTexture(copy, &color, &rgb);
         SDL_DownloadFromGPUTexture(copy, &visibility, &z);
         SDL_EndGPUCopyPass(copy);
@@ -304,11 +444,16 @@ void Geometry::draw(uint32_t *pixels, float *depth, int width, int height, const
     bool completed = SDL_WaitForGPUFences(s.device, true, &fence, 1);
     SDL_ReleaseGPUFence(s.device, fence);
     require(completed, "Wait for mesh readback");
-    s.savedRevision = revision;
-    s.savedCount = texels.size();
     auto src = s.download.map();
     std::memcpy(pixels, src, plane);
     std::memcpy(depth, src + plane, plane);
     SDL_UnmapGPUTransferBuffer(s.device, s.download.buffer);
+}
+
+void Geometry::draw(uint32_t *pixels, float *depth, int width, int height, const Camera &camera,
+                    const std::vector<MeshVertex> &vertices, const std::vector<uint32_t> &texels,
+                    uint64_t revision) {
+    record(pixels, depth, width, height, camera, vertices, texels, revision, Step::Start);
+    if (!vertices.empty()) read(pixels, depth, width, height);
 }
 } // namespace obhd

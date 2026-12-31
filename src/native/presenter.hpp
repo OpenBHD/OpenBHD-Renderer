@@ -5,6 +5,7 @@
 
 struct SDL_Window;
 struct SDL_GPUDevice;
+struct SDL_GPUTexture;
 
 namespace obhd {
 // Owns the Vulkan device and swapchain, never the SDL window. Create, draw
@@ -21,6 +22,8 @@ public:
     Presenter &operator=(const Presenter &) = delete;
 
     // Tightly packed 0x00RRGGBB rows (0xffRRGGBB for protected HUD pixels), starting at the top left.
-    void draw(const uint32_t *pixels, int width, int height, bool enhanced);
+    // With a resident scene, pixels contains a premultiplied BGRA HUD layer.
+    void draw(const uint32_t *pixels, int width, int height, bool enhanced,
+              SDL_GPUTexture *scene = nullptr);
 };
 } // namespace obhd
