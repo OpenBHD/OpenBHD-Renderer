@@ -8,6 +8,10 @@ Run `sh test.sh` to check the material atlas, frame timing parser, viewport fall
 
 For an optional synthetic edge test, install ModernGL and NumPy in a Python environment with Mesa EGL. Run `python3 -B tests/smaa.py`. It fetches the same hash-checked SMAA sources as the build and runs the edge shader through desktop GLSL with translated binding declarations. It checks two colors of similar luminance, a separate scope and padding below the lens. Test the final Vulkan binaries in game as well.
 
+Run `python3 -B tests/light_resolve.py` with the same EGL environment to check the retail lighting pass. A five-metre foreground strip lies between lighting samples from a shadowed wall at 25 metres. The strip and left edge must match the unshadowed surface while the wall remains dark. This checks translated GLSL with synthetic inputs. It does not run the retail game.
+
+Run `sh tests/native_scene.sh` to exercise the native material shader on an offscreen Vulkan device. The lighting case samples a three-texel occlusion map with the sun off and on. It checks wrapping, interpolation, direct light in an occluded region and highlight compression.
+
 The bridge captures the camera on the 24th qualifying draw. During ordinary play it stops checking projection and target metadata for later untransformed geometry, including particle draws. It still submits all draws. Profiling keeps the complete draw count and disables that shortcut. To measure the shortcut, compare builds with an external frame timer in the same smoke-heavy scene with `BHD_PROFILE` unset.
 
 ## Historical tests before the repository split

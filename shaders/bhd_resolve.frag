@@ -105,15 +105,22 @@ void main() {
         float sky=smoothstep(.99985,.99998,z);
         vec4 illumination=vec4(0);
         float weight=0.;
+        // Half-resolution shading can miss thin foreground geometry.
+        // Reject unrelated surfaces in view metres before normalizing.
+        float tolerance=clamp(4.*depth*max(abs(camera.scale.x),abs(camera.scale.y)),.12,1.5);
         for(int j=-1;j<=1;++j) for(int i=-1;i<=1;++i) {
             ivec2 q=clamp((p>>1)+ivec2(i,j),ivec2(0),(camera.viewport-1)>>1);
-            float dz=texelFetch(depthMap,2*q,0).r-z;
+            float sampleZ=texelFetch(depthMap,2*q,0).r;
+            float dz=abs(camera.offset/max(camera.projection-sampleZ,.00001)-depth);
             vec2 dist=vec2(2*q-p);
-            float k=1./(1.+abs(dz)*depth*depth*6.+.16*dot(dist,dist));
+            float k=(1.-smoothstep(.25*tolerance,tolerance,dz))/(1.+.16*dot(dist,dist));
+            if(sampleZ<=.1) k=0.;
             illumination+=k*texelFetch(lightMap,q,0);
             weight+=k;
         }
-        illumination/=max(weight,.00001);
+        // Use neutral diffuse response when every tap was rejected.
+        vec4 neutral=vec4(0.,0.,sky,.71);
+        illumination=mix(neutral,illumination/max(weight,.00001),smoothstep(0.,.4,weight));
         float sun=clamp(camera.sun.w,0.,1.);
         vec3 v=-normalized(worldRay);
         vec3 l=normalized(worldDirection(camera.sun.xyz));

@@ -3,6 +3,7 @@
 #include "scene_passes.hpp"
 #include "sky_pass.hpp"
 #include "terrain_pass.hpp"
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <memory>
@@ -61,6 +62,44 @@ static void verify(SDL_GPUDevice *device) {
     }
 }
 
+// Exercise a non-power-of-two AO map on a diffuse sheet. Each texel
+// covers 60 pixels. The centre texel is dark, the two ends are white.
+static void lighting(SDL_GPUDevice *device) {
+    Geometry mesh(device);
+    constexpr int w = 180, h = 60;
+    std::vector<uint32_t> pixels(w*h), data(31);
+    std::vector<float> depth(w*h);
+    Camera camera{{w, h, 90, 30}, {1, 1, 1, 0}, {}, {0, 0, -1, 0}};
+    std::vector<MeshVertex> vertices;
+    for (int corner : {0, 1, 2, 1, 3, 2}) {
+        float u = float(corner & 1), v = float(corner >> 1);
+        vertices.push_back({{2*u - 1, (2*v - 1)/3, 1}, {u, v}, {0, 0, -1}, 0, 1});
+    }
+    data[1] = data[11] = data[12] = 1;
+    data[5] = 0x3f800000; // roughness 1
+    data[8] = 15;
+    data[13] = 14;
+    data[14] = 0xffffc080;
+    data[15] = data[26] = 1;
+    data[25] = 3;
+    data[27] = 28;
+    data[28] = data[30] = 0xffffffff;
+    for (int sun : {0, 1}) {
+        camera.sun[3] = float(sun);
+        std::fill(depth.begin(), depth.end(), 0.f);
+        mesh.draw(pixels.data(), depth.data(), w, h, camera, vertices, data, 1);
+        auto red = [&](int x) { return (pixels[30*w+x] >> 16) & 255; };
+        std::printf("Sun %d red %u %u %u %u %u\n", sun, red(0), red(30), red(60), red(90), red(150));
+        if (!sun) {
+            assert(red(0) == red(30) && red(150) == red(30));
+            assert(red(30) > red(60) && red(60) > red(90) && red(90) < 3);
+        } else {
+            assert(red(90) > 215); // Direct light remains in the cavity.
+            assert(red(30) > red(90) && red(30) < 255);
+        }
+    }
+}
+
 int main() try {
     if (!SDL_Init(SDL_INIT_VIDEO))
         throw std::runtime_error(SDL_GetError());
@@ -70,6 +109,7 @@ int main() try {
         if (!device)
             throw std::runtime_error(SDL_GetError());
         verify(device.get());
+        lighting(device.get());
     }
     SDL_Quit();
 } catch (const std::exception &error) {

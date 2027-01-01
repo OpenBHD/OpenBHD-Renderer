@@ -6,6 +6,8 @@ Windows and Linux share an SDL3 GPU device interface and the same Vulkan shaders
 
 The GPU shades the sky, terrain and meshes. Color and depth stay on the device through contact shadows, lights, reflections, spray, particles, camera roll, weapon sights and night vision. Magnified optics have a separate camera. The presenter composites a premultiplied HUD over the scene and keeps text out of the Enhanced filter. CPU captures use an explicit readback.
 
+Enhanced mesh shading uses the mission haze color for sky light and a warmer ground reflection. Ambient occlusion affects indirect light. Bright highlights roll off before the SDR color target, and the shader filters imported normal, roughness, metal and occlusion maps across texture seams. Classic materials retain nearest sampling.
+
 Use SDL3 development files, a Vulkan driver, glslangValidator, Python 3 and a C++17 compiler. Generate the shaders from this checkout before compiling the client.
 
 ```sh

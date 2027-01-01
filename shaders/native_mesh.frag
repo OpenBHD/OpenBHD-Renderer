@@ -77,6 +77,22 @@ uvec4 bilinear(uvec3 m, vec2 uv) {
     return blend8(blend8(a, b, f.x), blend8(c, d, f.x), f.y);
 }
 
+// Imported normal, roughness and occlusion images may have arbitrary
+// dimensions. Wrap each edge independently, including single-texel axes.
+vec3 mapRGB(uint h, vec2 uv) {
+    uvec3 m = mipInfo(h, 0u);
+    vec2 p = uv * m.xy + 0.5;
+    uvec2 b = uvec2(p) % m.xy;
+    uvec2 a = mix(b - 1u, m.xy - 1u, equal(b, uvec2(0)));
+    uvec2 rows = m.z + uvec2(a.y, b.y) * m.x;
+    vec2 f = fract(p);
+    vec3 top = mix(vec3(unpackColor(word(rows.x + a.x)).rgb),
+                   vec3(unpackColor(word(rows.x + b.x)).rgb), f.x);
+    vec3 bottom = mix(vec3(unpackColor(word(rows.y + a.x)).rgb),
+                      vec3(unpackColor(word(rows.y + b.x)).rgb), f.x);
+    return mix(top, bottom, f.y);
+}
+
 vec4 grain(uint base, uint index) {
     uint a = base + index * 4u;
     return uintBitsToFloat(uvec4(word(a), word(a+1), word(a+2), word(a+3)));
@@ -96,16 +112,16 @@ vec3 shade(uint h, uint kind, vec3 rgb, vec2 uv, uint level, float density,
     if (metallic >= 0.0) {
         uint normalMap = word(h+5), orm = word(h+6), ao = word(h+7);
         if (orm != 0u) {
-            vec2 rm = vec2(nearest(orm, uv).gb) / 255.0;
+            vec2 rm = mapRGB(orm, uv).gb / 255.0;
             roughness *= rm.x;
             metallic *= rm.y;
         }
         roughness = max(0.1, roughness);
         if (normalMap != 0u) {
-            vec3 v = vec3(nearest(normalMap, uv).rgb) - 127.5;
+            vec3 v = mapRGB(normalMap, uv) - 127.5;
             slope = v.xy / max(1.0, v.z);
         }
-        if (ao != 0u) occlusion = float(nearest(ao, uv).r) / 255.0;
+        if (ao != 0u) occlusion = mapRGB(ao, uv).r / 255.0;
     } else {
         metallic = kind == steel ? 0.64 : kind == paint ? 0.13 : 0.0;
         uint relief = word(h+8), tile = word(h+9);
@@ -138,13 +154,32 @@ vec3 shade(uint h, uint kind, vec3 rgb, vec2 uv, uint level, float density,
     float specular = a * a * nl / (4.0 * denom * denom * mix(nv, 1.0, k) * mix(nl, 1.0, k));
     float f = 1.0 - vh;
     f = f * f * f * f * f;
-    float ambient = (0.94 - 0.22 * n.y) * occlusion;
+    // Approximate the sky hemisphere from the mission haze. Surfaces
+    // facing down receive weaker, warmer reflected ground light.
+    float sky = 0.5 - 0.5 * n.y;
+    vec3 skyTint = clamp((haze.rgb + 48.0) / (dot(haze.rgb, vec3(0.299,0.587,0.114)) + 48.0),
+                         vec3(0.72), vec3(1.28));
+    vec3 bounce = mix(vec3(1.05,0.98,0.90), mix(vec3(1.0), skyTint, 0.55), sky);
+    vec3 ambient = bounce * (0.72 + 0.44 * sky - 0.15 * sun.w) * occlusion;
     if (kind == skin) nl = 0.19 + 0.81 * nl;
     if (kind == leaf) nl += 0.45 * max(0.0, -dot(n, sun.xyz));
-    float diffuse = (ambient + sun.w * (nl * 0.86 - 0.15)) * (1.0 - 0.39 * metallic);
+    vec3 diffuse = (ambient + sun.w * nl * 0.86) * (1.0 - 0.39 * metallic);
     vec3 albedo = (rgb / 255.0) * (rgb / 255.0) * response;
     vec3 f0 = mix(vec3(0.04), albedo, metallic);
     vec3 value = diffuse * albedo + sun.w * specular * mix(f0, vec3(1.0), f) * 0.65;
+    // Keep polished edges readable in shadow. Occlusion attenuates
+    // indirect light only, so a dark AO map cannot subtract sunlight.
+    float grazing = 1.0 - nv;
+    grazing *= grazing;
+    vec3 rim = mix(f0, vec3(1.0), grazing * grazing * (1.0 - nv));
+    value += bounce * rim * occlusion * (1.0 - roughness) * (0.04 + 0.12 * metallic);
+    // Compress the peak uniformly before the SDR target clips individual
+    // channels. Match the diffuse slope at the start of the shoulder.
+    float peak = max(value.r, max(value.g, value.b));
+    if (peak > 0.72) {
+        float excess = peak - 0.72;
+        value *= (0.72 + 0.28 * excess / (0.28 + excess)) / peak;
+    }
     return clamp(floor(255.0 * sqrt(max(vec3(0), value)) + 0.5), 0.0, 255.0);
 }
 
