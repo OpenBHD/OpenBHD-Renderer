@@ -28,10 +28,14 @@ void main() {
     // weapon colour, preserving interface text at the source resolution.
     vec2 dx = vec2(1.0 / source.x, 0);
     vec2 dy = vec2(0, 1.0 / source.y);
-    vec3 a = sampleFrame(uv - dx).rgb;
-    vec3 b = sampleFrame(uv + dx).rgb;
-    vec3 c = sampleFrame(uv - dy).rgb;
-    vec3 d = sampleFrame(uv + dy).rgb;
+    vec4 west = sampleFrame(uv - dx);
+    vec4 east = sampleFrame(uv + dx);
+    vec4 north = sampleFrame(uv - dy);
+    vec4 south = sampleFrame(uv + dy);
+    // A nearby glyph must not contribute to world sharpening or edge detection.
+    if (max(max(west.a, east.a), max(north.a, south.a)) >= 0.01)
+        return;
+    vec3 a = west.rgb, b = east.rgb, c = north.rgb, d = south.rgb;
     vec3 lo = min(center, min(min(a,b),min(c,d)));
     vec3 hi = max(center, max(max(a,b),max(c,d)));
     vec3 span = hi - lo;

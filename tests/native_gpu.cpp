@@ -44,6 +44,11 @@ int main() {
             for (int y = 39; y < 42; ++y)
                 for (int x = 39; x < 42; ++x)
                     pixels[y * width + x] = x + y > 80 ? 0xffffff : 0;
+            // Same detail patch as (20,20), but the bright edge belongs to HUD text.
+            for (int y = 49; y <= 51; ++y)
+                for (int x = 49; x <= 51; ++x)
+                    pixels[y * width + x] = x == 49 ? 0xff909090 : 0x808080;
+            pixels[50 * width + 50] = 0x888888;
             for (bool enhanced : {false, true}) {
                 for (int i = 0; i < 6; ++i) {
                     SDL_PumpEvents();
@@ -62,6 +67,7 @@ int main() {
                             assert(at(x,y) == (pixels[y * width + x] & 0xffffff));
                 assert(at(3,2) == 0x00FF00 && at(4,2) == 0xFFFFFF && at(5,2) == 0);
                 assert(at(20,20) == (enhanced ? 0x8A8A8A : 0x888888));
+                assert(at(50,50) == 0x888888);
                 assert(at(30,30) == 0x888888);
                 assert(enhanced ? at(40,40) > 0 && at(40,40) < 0x808080 : at(40,40) == 0);
                 XDestroyImage(image);
